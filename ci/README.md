@@ -132,4 +132,5 @@ docker compose up -d --build
 docker compose down
 ```
 
-Diferencia con el `.venv`: `sudo mn -c` ya no apaga al controlador.
+Diferencia con el `.venv`: `sudo mn -c` también apaga al controlador del contenedor (hace
+`killall ryu-manager`), pero Docker lo reinicia solo en unos segundos; no hace falta encenderlo a mano.

@@ -7,7 +7,8 @@
 # La topología de Mininet no cambia: sigue conectándose a 127.0.0.1:6633, que ahora
 # es el contenedor. Abre el panel en http://127.0.0.1:8080/panel
 #
-# Ojo: "sudo mn -c" ya no apaga al controlador (antes mataba a ryu-manager), pero
+# Ojo: "sudo mn -c" también apaga a este controlador (hace killall ryu-manager y, como root,
+# alcanza a los procesos del contenedor); Docker lo reinicia solo en unos segundos.
 # NO levantes a la vez el Ryu del .venv y el contenedor: los dos quieren el puerto 6633.
 services:
   controlador:

@@ -18,7 +18,9 @@ import urllib.request
 URL = "http://127.0.0.1:8080"
 AVISO = ("No responde la API del controlador en {url}. Enciende la aplicación del proyecto "
          "(no simple_switch_13):\n  cd ~/qos-adaptativa && source .venv/bin/activate && "
-         "ryu-manager controlador/qos_app.py")
+         "ryu-manager controlador/qos_app.py\n"
+         "  Si usas el contenedor (qos-controlador-lab o docker compose), no abras el del .venv:\n"
+         "  'mn -c' también lo apaga y Docker lo reinicia solo; espera unos segundos o revisa 'docker ps -a'.")
 
 
 class ErrorApi(RuntimeError):

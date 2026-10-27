@@ -92,6 +92,8 @@ AVISO_RYU = ("No hay controlador en {ip}:{puerto}.\n"
              "  1. Si acabas de ejecutar 'sudo mn -c', recuerda que eso también apaga Ryu.\n"
              "  2. Arranca Ryu en otra terminal (con el .venv activo), desde ~/qos-adaptativa:\n"
              "       ryu-manager controlador/qos_app.py\n"
+             "     Si usas el contenedor (qos-controlador-lab o docker compose), no abras el del .venv:\n"
+             "     Docker lo reinicia solo; espera unos segundos o revisa 'docker ps -a'.\n"
              "  3. Vuelve a ejecutar este comando.\n"
              "  (O agrega --sin-controlador para probar sin Ryu.)")
 

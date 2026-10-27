@@ -191,8 +191,11 @@ estrategias: [sin_qos, fila_corta, prioridad, estatica]
   - **`venv`:** Ryu del `.venv`, lanzado **como el usuario normal**, no como root:
     `["sudo", "-u", os.environ["SUDO_USER"], RYU, "controlador/qos_app.py"]` con `cwd` en la raíz del repo.
   - **`docker`:** `["docker", "compose", "up", "-d"]` / `["docker", "compose", "down"]`.
-  - En los modos `lab` y `docker`, `sudo mn -c` no afecta al controlador (no es un proceso
-    `ryu-manager` del host).
+  - **Corrección (27/10):** en los modos `lab` y `docker`, `sudo mn -c` **sí** apaga al
+    controlador: hace `killall ryu-manager` y, como root, también ve los procesos del contenedor.
+    Docker lo reinicia solo (`--restart unless-stopped`) en unos segundos. Por eso, después de
+    cada limpieza, el orquestador espera a que vuelvan la API y el puerto 6633 (hasta 30 s) y, si
+    no vuelven, enciende el contenedor como lo haría el botón.
 - Todo archivo que el orquestador o sus hijos creen como root en `datos/`, `topologia/` o
   `experimentos/resultados/` se devuelve al usuario (`os.chown` a `SUDO_UID`/`SUDO_GID`), igual
   que `devolver_al_usuario()` en `escenarios/escenario.py`.
@@ -215,7 +218,7 @@ Todas las respuestas son JSON (`Content-Type: application/json; charset=utf-8`).
 | `POST /demo/limpiar` | — | `mn -c` y vuelve a iniciar Ryu si estaba encendido. Para cuando algo quedó colgado |
 | `GET /demo/escenarios` | — | Lista de escenarios desde `escenarios/escenarios.yaml`: nombre, descripción corta, día y hora simulados, fases y su duración |
 | `GET /demo/evidencia/<tipo>?sala=N` | — | Ejecuta un comando fijo de solo lectura (ver 5.1.3) y devuelve su salida |
-| `GET /demo/log?desde=<n>` | — | Líneas del búfer desde la número `n` (para el visor de registro) |
+| `GET /demo/log?desde=<n>` | — | Líneas del búfer desde la número `n`. La consola ya no lo muestra (27/10, no aporta al MVP); queda para diagnóstico junto con `datos/demo.log` |
 | `GET,PUT /qos/*` | (igual que Ryu) | Reenvío transparente a `http://127.0.0.1:8080/qos/*`. Si Ryu no responde: 503 `{"error": "El controlador está apagado"}` |
 
 **Validación (lista blanca):** `nombre` ∈ escenarios del YAML; cada estrategia ∈
@@ -422,7 +425,7 @@ Interfaz en español. Ancho mínimo cómodo: 1280 px (proyector); debe verse bie
 │  recuperado  pendiente                                                           │
 │  Objetivos: voz ≤ 150 ms y MOS ≥ 4,0 · pagos ≤ 500 ms · web ≤ 3000 ms            │
 └──────────────────────────────────────────────────────────────────────────────────┘
-[ Ver registro ▸ ]   (desplegable con las últimas líneas de /demo/log, letra monoespaciada)
+(El desplegable "Ver registro" se quitó el 27/10: el registro queda en datos/demo.log y en GET /demo/log.)
 ```
 
 Comportamiento:
