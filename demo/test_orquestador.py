@@ -167,6 +167,46 @@ class Acciones(unittest.TestCase):
             self.demo.limpiar(propia=True)
         controlador.assert_called_once_with(True)
 
+    def test_limpiar_espera_que_docker_reinicie_el_contenedor(self):
+        # 'mn -c' mata también al Ryu del contenedor; Docker lo reinicia y hay que esperarlo.
+        self.demo.cfg["controlador"] = "lab"
+        self.demo.api_activa = lambda: True
+        self.demo.controlador_listo = Mock(side_effect=[False, False, True])
+        self.run.return_value = subprocess.CompletedProcess([], 0, "", "")
+        with patch("demo.orquestador.time.sleep"):
+            self.demo.limpiar(propia=True)
+        self.assertEqual(self.demo.controlador_listo.call_count, 3)
+        self.assertEqual([c.args[0] for c in self.run.call_args_list], [["mn", "-c"]])
+
+    def test_limpiar_enciende_el_contenedor_si_no_vuelve(self):
+        self.demo.cfg["controlador"] = "lab"
+        self.demo.api_activa = lambda: True
+        self.run.return_value = subprocess.CompletedProcess([], 0, "", "")
+        with patch.object(self.demo, "esperar_controlador", side_effect=[False, True]):
+            self.demo.limpiar(propia=True)
+        self.assertEqual(self.run.call_args_list[-1].args[0], ["docker", "start", "qos-controlador-lab"])
+        with patch.object(self.demo, "esperar_controlador", return_value=False):
+            with self.assertRaises(ErrorDemo):
+                self.demo.limpiar(propia=True)
+
+    def test_limpiar_sin_controlador_encendido_no_lo_espera(self):
+        self.demo.cfg["controlador"] = "lab"
+        self.demo.api_activa = lambda: False
+        self.run.return_value = subprocess.CompletedProcess([], 0, "", "")
+        with patch.object(self.demo, "esperar_controlador") as esperar:
+            self.demo.limpiar(propia=True)
+        esperar.assert_not_called()
+
+    def test_cancelacion_termina_aunque_el_controlador_no_vuelva(self):
+        self.demo.trabajo = {"tipo": "red", "estado": "corriendo"}
+        self.demo.proceso = Mock()
+        with patch.object(self.demo, "terminar_proceso"), \
+                patch.object(self.demo, "limpiar", side_effect=ErrorDemo("no volvió", 500)):
+            with self.assertRaises(ErrorDemo):
+                self.demo.cancelar()
+        self.assertEqual(self.demo.trabajo["estado"], "cancelado")
+        self.assertIsNone(self.demo.proceso)
+
 
 class HTTPTests(unittest.TestCase):
     @classmethod

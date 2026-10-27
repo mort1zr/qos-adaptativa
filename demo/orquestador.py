@@ -27,6 +27,9 @@ from escenarios.escenario import devolver_al_usuario, cargar_escenarios  # noqa:
 
 ACTIVOS = {"iniciando", "corriendo"}
 RUTAS_QOS = {"/qos/estado", "/qos/telemetria", "/qos/serie", "/qos/topologia", "/qos/progreso"}
+# 'mn -c' hace 'killall ryu-manager' y, como root, también alcanza al Ryu de un contenedor.
+# Docker lo reinicia solo (--restart unless-stopped); esto es lo que se le espera.
+ESPERA_REINICIO_S = 30
 
 
 class ErrorDemo(Exception):
@@ -274,19 +277,22 @@ class Demo:
                 return
             trabajo["cancelando"] = True
         self.terminar_proceso(proc)
-        # No permitir que una limpieza vieja alcance una red nueva.
-        self.limpiar(propia=True)
-        with self.lock:
-            trabajo["estado"] = "cancelado"
-            self.red_lista = False
-            if self.proceso is proc:
-                self.proceso = None
-        progreso = leer_progreso(self.raiz / "datos")["progreso"]
-        if trabajo["tipo"] == "escenario" and progreso:
-            from escenarios.progreso import Progreso
-            p = Progreso(self.raiz / "datos/progreso.json")
-            p.datos = progreso
-            p.finalizar("cancelado", "Cancelado desde la consola")
+        try:
+            # No permitir que una limpieza vieja alcance una red nueva.
+            self.limpiar(propia=True)
+        finally:
+            # Aunque el controlador no vuelva, el trabajo ya terminó: la consola no debe quedar trabada.
+            with self.lock:
+                trabajo["estado"] = "cancelado"
+                self.red_lista = False
+                if self.proceso is proc:
+                    self.proceso = None
+            progreso = leer_progreso(self.raiz / "datos")["progreso"]
+            if trabajo["tipo"] == "escenario" and progreso:
+                from escenarios.progreso import Progreso
+                p = Progreso(self.raiz / "datos/progreso.json")
+                p.datos = progreso
+                p.finalizar("cancelado", "Cancelado desde la consola")
 
     def verificar_red_externa(self):
         try:
@@ -304,9 +310,38 @@ class Demo:
             self.verificar_red_externa()
         encendido = self.api_activa()
         self.run(["mn", "-c"], timeout=30)
-        if encendido and self.cfg["controlador"] == "venv" and not self.api_activa():
-            self.controlador(True)
+        if encendido:
+            self.recuperar_controlador()
         self.devolver_archivos()
+
+    def controlador_listo(self):
+        """API REST y puerto OpenFlow: el escenario revisa los dos antes de armar la red."""
+        if not self.api_activa():
+            return False
+        with socket.socket() as s:
+            s.settimeout(1)
+            return s.connect_ex(("127.0.0.1", 6633)) == 0
+
+    def esperar_controlador(self, segundos):
+        fin = time.monotonic() + segundos
+        while not self.controlador_listo():
+            if time.monotonic() >= fin:
+                return False
+            time.sleep(0.5)
+        return True
+
+    def recuperar_controlador(self):
+        """Deja el controlador como estaba antes de 'mn -c', que lo apaga en cualquier modo."""
+        if self.cfg["controlador"] == "venv":
+            if not self.api_activa():
+                self.controlador(True)
+            return
+        if self.esperar_controlador(ESPERA_REINICIO_S):
+            return
+        # El contenedor no volvió solo: se enciende como lo haría el botón.
+        self.run(comandos_controlador(self.cfg, True))
+        if not self.esperar_controlador(ESPERA_REINICIO_S):
+            raise ErrorDemo("El controlador no volvió después de limpiar Mininet. Revisa 'docker ps -a'.", 500)
 
     def actuar(self, ruta, cuerpo):
         if self.vista_previa:
